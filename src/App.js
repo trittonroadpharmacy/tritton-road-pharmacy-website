@@ -11,6 +11,8 @@ import CookieConsent from './components/CookieConsent';
 import ReviewTicker from './components/ReviewTicker';
 import PatientSignupModal from './components/PatientSignupModal';
 import SignupPage from './components/SignupPage';
+import EpsNominationForm from './components/EpsNominationForm';
+import PrivacyPolicy from './components/PrivacyPolicy';
 import Blog from './components/Blog';
 import BlogPost from './components/BlogPost';
 import AreaPage from './components/AreaPage';
@@ -74,6 +76,8 @@ function App() {
   // Detect /signup path — used as a dedicated landing page for social campaigns
   const isSignupPage = typeof window !== 'undefined' &&
     (window.location.pathname === '/signup' || window.location.pathname === '/signup/');
+  const isEpsNomination = isSignupPage && new URLSearchParams(window.location.search).get('service') === 'eps-nomination';
+  const isPrivacyPage = typeof window !== 'undefined' && /^\/privacy(-policy)?\/?$/.test(window.location.pathname);
 
   // Detect /blog and /blog/{slug} paths
   const blogMatch = typeof window !== 'undefined'
@@ -130,7 +134,11 @@ function App() {
   // Update page title — set per active tab so each pushState pageview the
   // tracker sends is tagged with a distinct, meaningful page_title.
   useEffect(() => {
-    if (isSignupPage) {
+    if (isEpsNomination) {
+      document.title = `Nominate ${config.name} for NHS Prescriptions | Lincoln`;
+    } else if (isPrivacyPage) {
+      document.title = `Privacy Policy | ${config.name}`;
+    } else if (isSignupPage) {
       document.title = `Sign Up — NHS Prescriptions & Services | ${config.name}`;
     } else if (isBlogList) {
       document.title = `Pharmacy Health Blog — ${config.name} Lincoln`;
@@ -148,7 +156,7 @@ function App() {
     } else {
       document.title = `${config.name} | NHS Pharmacy Services in Lincoln | LN6`;
     }
-  }, [config.name, isSignupPage, isBlogList, blogSlug, areaSlug, activePage]);
+  }, [config.name, isEpsNomination, isPrivacyPage, isSignupPage, isBlogList, blogSlug, areaSlug, activePage]);
 
   if (loading) {
     return (
@@ -177,6 +185,12 @@ function App() {
   }
 
   const renderPage = () => {
+    if (isEpsNomination) {
+      return <EpsNominationForm />;
+    }
+    if (isPrivacyPage) {
+      return <PrivacyPolicy />;
+    }
     if (isSignupPage) {
       return <SignupPage />;
     }
@@ -264,7 +278,7 @@ function App() {
 
       {/* Patient sign-up modal — auto-opens after 6s, also triggered by Header button.
           Skipped on /signup and /blog* since those pages have their own CTAs. */}
-      {!isSignupPage && !isBlogList && !blogSlug && !areaSlug && (
+      {!isSignupPage && !isPrivacyPage && !isBlogList && !blogSlug && !areaSlug && (
         <PatientSignupModal
           isOpen={signupOpen}
           onOpen={() => setSignupOpen(true)}

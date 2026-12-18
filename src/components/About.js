@@ -1,5 +1,6 @@
 import React from 'react';
 import { Heart, Users, Clock, ShieldCheck, MapPin, Phone } from 'lucide-react';
+import { NominateButton } from './NominateButton';
 
 export default function About({ config }) {
   const getTodayHours = () => {
@@ -60,6 +61,7 @@ export default function About({ config }) {
               </p>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBottom: '28px' }}>
+                <NominateButton source="home" />
                 <a href={`tel:${config.phone}`} style={{
                   display: 'inline-flex',
                   alignItems: 'center',

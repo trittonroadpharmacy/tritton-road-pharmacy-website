@@ -3,6 +3,7 @@ import {
   Stethoscope, FileText, Heart, Syringe, Activity,
   MessageCircle, ClipboardList, AlertCircle, Pill, Shield
 } from 'lucide-react';
+import { NominateBanner } from './NominateButton';
 
 const iconMap = {
   Stethoscope, FileText, Heart, Syringe, Activity,
@@ -95,6 +96,8 @@ export default function Services({ config }) {
       </div>
 
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '48px 20px' }}>
+        <NominateBanner />
+
         {/* NHS Pharmacy First Banner */}
         <div style={{
           background: 'linear-gradient(135deg, #005eb8 0%, #003d7a 100%)',
