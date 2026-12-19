@@ -3,11 +3,11 @@ import axios from 'axios';
 import { Loader2, CheckCircle2, ArrowLeft, ShieldCheck, FileText, AlertTriangle } from 'lucide-react';
 
 const API_BASE = process.env.REACT_APP_API_URL || 'https://www.pharmadpro.co.uk/api';
-const FORM_VERSION = 'eps-nomination-v1 (2026-12)';
+const FORM_VERSION = 'eps-nomination-v2 (2026-12)';
 export const CONSENT_WORDING = 'I request Tritton Road Pharmacy as my nominated pharmacy for NHS prescriptions. I understand my prescriptions will be sent there electronically, this replaces any previous pharmacy nomination, and I can change or cancel my nomination at any time.';
 
 const EMPTY = {
-  first_name: '', last_name: '', date_of_birth: '', postcode: '', mobile: '', email: '', gp_surgery: '',
+  first_name: '', last_name: '', date_of_birth: '', postcode: '', mobile: '', email: '', gender: '',
   fulfilment: '', nhs_number: '', current_pharmacy: '', notes: '', completing_for: 'self',
   representative_name: '', representative_relationship: '', representative_authorised: false,
   consent_nomination: false, consent_marketing: false, website: '',
@@ -32,12 +32,13 @@ export default function EpsNominationForm({ accent = '#1e5631' }) {
     e.preventDefault();
     if (submitting) return;
     if (!f.consent_nomination) { setError('Please tick the nomination consent box to continue.'); return; }
+    if (!f.gender) { setError('Please choose the gender recorded with the GP.'); return; }
     if (forSomeoneElse && !f.representative_authorised) { setError('Please confirm you are authorised to request this change for the patient.'); return; }
     setError(null);
     setSubmitting(true);
     try {
       const body = { ...f, consent_wording: CONSENT_WORDING, form_version: FORM_VERSION, utm: utmParams() };
-      ['nhs_number', 'current_pharmacy', 'notes', 'representative_name', 'representative_relationship'].forEach((k) => { body[k] = body[k].trim() || null; });
+      ['email', 'nhs_number', 'current_pharmacy', 'notes', 'representative_name', 'representative_relationship'].forEach((k) => { body[k] = body[k].trim() || null; });
       const res = await axios.post(`${API_BASE}/pharmacy-leads/eps-nomination`, body);
       setReference(res.data.reference);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -96,13 +97,21 @@ export default function EpsNominationForm({ accent = '#1e5631' }) {
               </Row>
               <Row>
                 <Input label="Mobile number" type="tel" value={f.mobile} onChange={set('mobile')} required maxLength={20} autoComplete="tel" placeholder="07xxx xxx xxx" testid="eps-mobile" />
-                <Input label="Email address" type="email" value={f.email} onChange={set('email')} required maxLength={120} autoComplete="email" placeholder="you@example.com" testid="eps-email" />
+                <Input label="Email address" hint="Optional" type="email" value={f.email} onChange={set('email')} maxLength={120} autoComplete="email" placeholder="you@example.com" testid="eps-email" />
               </Row>
-              <Input label="NHS number" hint="Optional — helps us match your record faster" value={f.nhs_number} onChange={set('nhs_number')} maxLength={14} inputMode="numeric" placeholder="123 456 7890" testid="eps-nhs-number" />
+              <div>
+                <span style={labelStyle}>Gender as recorded with your GP <span style={{ color: '#dc2626' }}>*</span></span>
+                <p style={{ margin: '0 0 8px', fontSize: '13px', color: '#64748b' }}>This helps us match your NHS record so we don't need to call you.</p>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <Radio name="gender" value="female" checked={f.gender === 'female'} onChange={set('gender')} required testid="eps-gender-female">Female</Radio>
+                  <Radio name="gender" value="male" checked={f.gender === 'male'} onChange={set('gender')} testid="eps-gender-male">Male</Radio>
+                  <Radio name="gender" value="prefer_not_to_say" checked={f.gender === 'prefer_not_to_say'} onChange={set('gender')} testid="eps-gender-prefer-not">Prefer not to say</Radio>
+                </div>
+              </div>
+              <Input label="NHS number" hint="(optional — you'll find it in the NHS App or on your repeat prescription slip. If you don't have it handy, leave it blank and we'll match your record from your name, date of birth and postcode)" value={f.nhs_number} onChange={set('nhs_number')} maxLength={14} inputMode="numeric" placeholder="123 456 7890" testid="eps-nhs-number" />
             </Section>
 
             <Section title="Your prescriptions">
-              <Input label="GP surgery name" value={f.gp_surgery} onChange={set('gp_surgery')} required maxLength={120} placeholder="e.g. Birchwood Medical Practice" testid="eps-gp-surgery" />
               <div>
                 <span style={labelStyle}>Collection or delivery <span style={{ color: '#dc2626' }}>*</span></span>
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -162,7 +171,7 @@ function Success({ accent, reference }) {
     <div style={{ ...card, textAlign: 'center', padding: '40px 28px', borderColor: '#d1fae5' }} data-testid="eps-success">
       <CheckCircle2 size={64} color={accent} style={{ margin: '0 auto 18px' }} />
       <p style={{ color: '#0f172a', fontSize: '17px', margin: '0 auto 14px', maxWidth: '500px', lineHeight: 1.6 }} data-testid="eps-success-message">
-        Thank you. We have received your nomination request. We will set your nomination and confirm by text/email. You do not need to call us unless your details change.
+        Thank you — we've received your nomination request. We'll set your nomination and text you to confirm. If we can't match your NHS record, we'll text you a secure link to add your NHS number.
       </p>
       <p style={{ color: '#64748b', fontSize: '13px', margin: '0 0 22px' }}>Your reference: <strong data-testid="eps-reference">{reference}</strong></p>
       <a href="/" style={{ display: 'inline-block', background: accent, color: 'white', padding: '12px 22px', borderRadius: '10px', textDecoration: 'none', fontWeight: 700 }} data-testid="eps-home-link">Back to home</a>
@@ -186,7 +195,7 @@ function Row({ children }) {
 function Input({ label, hint, testid, required, ...props }) {
   return (
     <label style={{ display: 'block' }}>
-      <span style={labelStyle}>{label} {required && <span style={{ color: '#dc2626' }}>*</span>}{hint && <span style={{ color: '#64748b', fontWeight: 400 }}> — {hint}</span>}</span>
+      <span style={labelStyle}>{label} {required && <span style={{ color: '#dc2626' }}>*</span>}{hint && <span style={{ color: '#64748b', fontWeight: 400 }}>{hint.startsWith('(') ? ` ${hint}` : ` — ${hint}`}</span>}</span>
       <input {...props} required={required} className="trp-eps-input" style={inputStyle} data-testid={testid} />
     </label>
   );
