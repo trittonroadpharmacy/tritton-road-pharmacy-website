@@ -75,9 +75,9 @@ export default function CookieConsent() {
               Cookie Notice
             </h3>
             <p style={{ fontSize: '14px', color: '#64748b', lineHeight: 1.5 }}>
-              This website uses only <strong>essential cookies</strong> required for the site to function properly. 
-              We do not use tracking or analytics cookies. Essential cookies do not require consent under UK law. 
-              See our <a href="/privacy" style={{ color: '#1e5631', textDecoration: 'underline' }}>Privacy Policy</a> for more details.
+              We use <strong>no advertising or third-party tracking cookies</strong>. Our website keeps a few essential items in
+              your browser (to remember this notice and your visit) and counts anonymous page and form statistics on our own
+              server — never what you type into forms. See our <a href="/privacy-policy" style={{ color: '#1e5631', textDecoration: 'underline' }}>Privacy Policy</a> for details.
             </p>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Loader2, CheckCircle2, ArrowLeft, ShieldCheck, FileText, AlertTriangle } from 'lucide-react';
 
@@ -20,6 +20,47 @@ function utmParams() {
   return out;
 }
 
+const FIELD_FROM_TESTID = {
+  'eps-for-self': 'completing_for', 'eps-for-someone-else': 'completing_for', 'eps-rep-name': 'representative_name',
+  'eps-rep-relationship': 'representative_relationship', 'eps-rep-authorised': 'representative_authorised',
+  'eps-first-name': 'first_name', 'eps-last-name': 'last_name', 'eps-dob': 'date_of_birth', 'eps-postcode': 'postcode',
+  'eps-mobile': 'mobile', 'eps-email': 'email', 'eps-gender-female': 'gender', 'eps-gender-male': 'gender',
+  'eps-gender-prefer-not': 'gender', 'eps-nhs-number': 'nhs_number', 'eps-fulfilment-collection': 'collection_delivery',
+  'eps-fulfilment-delivery': 'collection_delivery', 'eps-current-pharmacy': 'current_pharmacy', 'eps-notes': 'notes',
+  'eps-consent-nomination': 'consent', 'eps-consent-marketing': 'marketing_consent',
+};
+const SERVER_FIELD = { fulfilment: 'collection_delivery', consent_nomination: 'consent', consent_marketing: 'marketing_consent' };
+
+// Anonymous funnel counts: event + field name + campaign tags only. Never field values, no cookies, no browser storage.
+function useFunnel(utm) {
+  const done = useRef(new Set());
+  const send = (event, field) => {
+    try {
+      fetch(`${API_BASE}/pharmacy-leads/eps-funnel`, {
+        method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, field, utm_source: utm.utm_source || utm.source, utm_medium: utm.utm_medium, utm_campaign: utm.utm_campaign }),
+      }).catch(() => {});
+    } catch (e) { /* never block the form */ }
+  };
+  const once = (key, event, field) => { if (!done.current.has(key)) { done.current.add(key); send(event, field); } };
+  const fieldOf = (el) => FIELD_FROM_TESTID[el?.dataset?.testid];
+  return {
+    send, once,
+    onFocus: (e) => { if (fieldOf(e.target)) once('start', 'form_start'); },
+    onBlur: (e) => {
+      const el = e.target; const field = fieldOf(el);
+      if (field && el.type !== 'radio' && el.type !== 'checkbox' && el.value.trim() && el.checkValidity()) once(`f:${field}`, 'field_completed', field);
+    },
+    onChange: (e) => {
+      const el = e.target; const field = fieldOf(el);
+      if (!field) return;
+      once('start', 'form_start');
+      if ((el.type === 'radio' || el.type === 'checkbox') && el.checked) once(`f:${field}`, 'field_completed', field);
+    },
+    onInvalid: (e) => { const field = fieldOf(e.target); if (field) send('validation_error', field); },
+  };
+}
+
 export default function EpsNominationForm({ accent = '#1e5631' }) {
   const [f, setF] = useState(EMPTY);
   const [submitting, setSubmitting] = useState(false);
@@ -27,23 +68,30 @@ export default function EpsNominationForm({ accent = '#1e5631' }) {
   const [error, setError] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const forSomeoneElse = f.completing_for === 'someone_else';
+  const utm = useRef(utmParams()).current;
+  const funnel = useFunnel(utm);
+  useEffect(() => { funnel.once('view', 'form_view'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e) {
     e.preventDefault();
     if (submitting) return;
-    if (!f.consent_nomination) { setError('Please tick the nomination consent box to continue.'); return; }
-    if (!f.gender) { setError('Please choose the gender recorded with the GP.'); return; }
-    if (forSomeoneElse && !f.representative_authorised) { setError('Please confirm you are authorised to request this change for the patient.'); return; }
+    if (!f.consent_nomination) { funnel.send('validation_error', 'consent'); setError('Please tick the nomination consent box to continue.'); return; }
+    if (!f.gender) { funnel.send('validation_error', 'gender'); setError('Please choose the gender recorded with the GP.'); return; }
+    if (forSomeoneElse && !f.representative_authorised) { funnel.send('validation_error', 'representative_authorised'); setError('Please confirm you are authorised to request this change for the patient.'); return; }
     setError(null);
     setSubmitting(true);
     try {
-      const body = { ...f, consent_wording: CONSENT_WORDING, form_version: FORM_VERSION, utm: utmParams() };
+      const body = { ...f, consent_wording: CONSENT_WORDING, form_version: FORM_VERSION, utm };
       ['email', 'nhs_number', 'current_pharmacy', 'notes', 'representative_name', 'representative_relationship'].forEach((k) => { body[k] = body[k].trim() || null; });
       const res = await axios.post(`${API_BASE}/pharmacy-leads/eps-nomination`, body);
       setReference(res.data.reference);
+      funnel.send('submit_success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       const d = err.response?.data?.detail;
+      const bad = Array.isArray(d) ? d[0]?.loc?.[d[0].loc.length - 1] : null;
+      const name = SERVER_FIELD[bad] || bad;
+      funnel.send('validation_error', Object.values(FIELD_FROM_TESTID).includes(name) ? name : 'form');
       setError(Array.isArray(d) ? (d[0]?.msg || 'Please check your details').replace(/^Value error, /, '') : (d || 'Something went wrong. Please try again or call us on 01522 537145.'));
     } finally {
       setSubmitting(false);
@@ -70,7 +118,7 @@ export default function EpsNominationForm({ accent = '#1e5631' }) {
         </p>
 
         {reference ? <Success accent={accent} reference={reference} /> : (
-          <form onSubmit={submit} style={card} data-testid="eps-form" noValidate={false}>
+          <form onSubmit={submit} style={card} data-testid="eps-form" onFocus={funnel.onFocus} onBlur={funnel.onBlur} onChange={funnel.onChange} onInvalidCapture={funnel.onInvalid}>
             <Section title="Who is this for?">
               <Radio name="completing_for" value="self" checked={!forSomeoneElse} onChange={set('completing_for')} testid="eps-for-self">I am completing this for myself</Radio>
               <Radio name="completing_for" value="someone_else" checked={forSomeoneElse} onChange={set('completing_for')} testid="eps-for-someone-else">I am completing this for someone else</Radio>
@@ -153,7 +201,7 @@ export default function EpsNominationForm({ accent = '#1e5631' }) {
 
             {error && <div style={{ padding: '12px 14px', background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '10px', fontSize: '14px' }} data-testid="eps-error" role="alert">{error}</div>}
 
-            <button type="submit" disabled={submitting} data-testid="eps-submit" style={{ background: accent, color: 'white', padding: '14px 18px', borderRadius: '12px', border: 'none', fontWeight: 700, fontSize: '16px', cursor: submitting ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: submitting ? 0.7 : 1 }}>
+            <button type="submit" disabled={submitting} data-testid="eps-submit" onClick={() => funnel.send('submit_attempt')} style={{ background: accent, color: 'white', padding: '14px 18px', borderRadius: '12px', border: 'none', fontWeight: 700, fontSize: '16px', cursor: submitting ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: submitting ? 0.7 : 1 }}>
               {submitting ? <><Loader2 size={18} className="animate-spin" /> Sending…</> : 'Send nomination request'}
             </button>
             <p style={{ margin: 0, fontSize: '12px', color: '#64748b', textAlign: 'center', lineHeight: 1.5 }}>
